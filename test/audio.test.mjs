@@ -84,15 +84,24 @@ test('parseBluetoothProfiler maps connected devices to their minorType', () => {
     SPBluetoothDataType: [
       {
         device_connected: [
-          { '静’s AirPods': { device_minorType: 'Headphones', device_connected: 'attrib_yes' } },
-          { '吕晟昊的iPhone': { device_connected: 'attrib_yes' } },
+          { '测试用 AirPods': { device_minorType: 'Headphones', device_connected: 'attrib_yes' } },
+          { '测试用 iPhone': { device_connected: 'attrib_yes' } },
         ],
         device_not_connected: [{ 'MOONDROP EDGE': { device_minorType: 'Headset' } }],
       },
     ],
   }
-  assert.deepEqual(parseBluetoothProfiler(JSON.stringify(json)), { '静’s AirPods': 'Headphones' })
+  assert.deepEqual(parseBluetoothProfiler(JSON.stringify(json)), { '测试用 AirPods': 'Headphones' })
   assert.equal(parseBluetoothProfiler('garbage'), null)
+})
+
+test('bluetooth name lookup normalizes whitespace/case but never fuzzy-matches a substring', () => {
+  const bt = { transport: 'coreaudio_device_type_bluetooth', source: '' }
+  assert.equal(classifyAudio({ ...bt, name: '  wh-1000xm5  ' }, { 'WH-1000XM5': 'Headset' }).headphones, true)
+  assert.equal(classifyAudio({ ...bt, name: 'WH-1000XM5' }, { 'wh-1000xm5': 'Headset' }).headphones, true)
+  // 旧实现会把 “WH-1000XM5 Ultra” 模糊匹配到 “WH-1000XM5”；现在必须找不到。
+  assert.equal(classifyAudio({ ...bt, name: 'WH-1000XM5 Ultra' }, { 'WH-1000XM5': 'Headset' }).headphones, false)
+  assert.equal(classifyAudio({ ...bt, name: 'A' }, { 'A B': 'Headset' }).headphones, false)
 })
 
 test('ambiguous names favour the speaker, and Earpods/neckband/TWS names are recognised', () => {

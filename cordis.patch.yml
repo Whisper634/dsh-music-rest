@@ -7,5 +7,4 @@
         restMinutes: 10
         pollSeconds: 10
         sound: Glass
-        notifier: auto
         notifyLanguage: auto

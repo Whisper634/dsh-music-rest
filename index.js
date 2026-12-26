@@ -102,18 +102,32 @@ function sendJson(res, code, body, headOnly = false) {
   res.end(headOnly ? undefined : text)
 }
 
-function readStateFile() {
+function readStateFile(file = STATE_FILE) {
   try {
-    return JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'))
+    return JSON.parse(fs.readFileSync(file, 'utf8'))
   } catch {
     return null
   }
 }
 
-export function apply(ctx, rawConfig) {
+/**
+ * @param {object} ctx DSH Cordis context（需要 webServer 与 effect）
+ * @param {object} rawConfig 用户配置
+ * @param {object} [deps] 仅测试注入：now / detectNetease / detectHeadphones /
+ *   sendSystemNotification / stateFile / pollMs。生产调用不传。
+ */
+export function apply(ctx, rawConfig, deps) {
+  const options = deps && typeof deps === 'object' ? deps : {}
   const config = normalizeConfig(rawConfig)
-  const restoredFrom = readStateFile()
-  let state = restoreState(restoredFrom, Date.now(), config)
+  const clock = typeof options.now === 'function' ? options.now : Date.now
+  const detectPlayer = typeof options.detectNetease === 'function' ? options.detectNetease : detectNetease
+  const detectAudio = typeof options.detectHeadphones === 'function' ? options.detectHeadphones : detectHeadphones
+  const notify = typeof options.sendSystemNotification === 'function' ? options.sendSystemNotification : sendSystemNotification
+  const stateFile = typeof options.stateFile === 'string' && options.stateFile ? options.stateFile : STATE_FILE
+  const stateDir = path.dirname(stateFile)
+  const intervalMs = Number.isFinite(options.pollMs) && options.pollMs > 0 ? options.pollMs : config.pollMs
+  const restoredFrom = readStateFile(stateFile)
+  let state = restoreState(restoredFrom, clock(), config)
   const savedAtRaw = restoredFrom && typeof restoredFrom === 'object' ? Number(restoredFrom.savedAt) : NaN
   let lastSavedAt = Number.isFinite(savedAtRaw) ? savedAtRaw : 0
 
@@ -135,23 +149,23 @@ export function apply(ctx, rawConfig) {
   const hasProgress = () => state.listenedSeconds > 0 || state.lastReminderListened != null
 
   function persist(force) {
-    const now = Date.now()
+    const now = clock()
     if (!force) {
       if (!hasProgress()) return
       if (now - lastSavedAt < SAVE_EVERY_MS) return
     }
     lastSavedAt = now
     try {
-      fs.mkdirSync(STATE_DIR, { recursive: true })
-      const tmp = STATE_FILE + '.tmp'
+      fs.mkdirSync(stateDir, { recursive: true })
+      const tmp = stateFile + '.tmp'
       fs.writeFileSync(tmp, JSON.stringify({ ...state, savedAt: now }, null, 2), { mode: 0o600 })
-      fs.renameSync(tmp, STATE_FILE)
+      fs.renameSync(tmp, stateFile)
     } catch {
       /* 落盘失败不影响计时；下一次再试 */
     }
   }
 
-  function snapshot(now = Date.now()) {
+  function snapshot(now = clock()) {
     return {
       ok: true,
       ...describe(state, now, config),
@@ -165,7 +179,7 @@ export function apply(ctx, rawConfig) {
   function sendNotification(kind, title, body, now) {
     const record = { ok: null, via: null, error: null, at: now, kind, title, body }
     lastNotification = record
-    sendSystemNotification({ title, body, sound: config.sound, notifier: config.notifier })
+    notify({ title, body, sound: config.sound })
       .then((result) => {
         lastNotification = {
           ...record,
@@ -202,13 +216,13 @@ export function apply(ctx, rawConfig) {
     if (disposed || ticking) return
     ticking = true
     try {
-      const obs = await detectNetease()
+      const obs = await detectPlayer()
       if (disposed) return
       if (!obs.ok) {
         detection = {
           ok: false,
           error: obs.error || 'pmset failed',
-          checkedAt: Date.now(),
+          checkedAt: clock(),
           mediaPlaying: null,
           headphones: null,
           output: null,
@@ -225,10 +239,10 @@ export function apply(ctx, rawConfig) {
         reason: 'not-playing',
       }
       if (obs.playing === true) {
-        audio = await detectHeadphones()
+        audio = await detectAudio()
         if (disposed) return
       }
-      const now = Date.now()
+      const now = clock()
       if (!audio.ok) {
         // 不知道当前是不是耳机时不要硬算：冻结计时，让 UI 显示检测失败。
         detection = {
@@ -277,7 +291,7 @@ export function apply(ctx, rawConfig) {
       }
       persist(resetHappened || events.length > 0 || restDoneChanged)
     } catch (err) {
-      detection = { ok: false, error: String((err && err.message) || err), checkedAt: Date.now() }
+      detection = { ok: false, error: String((err && err.message) || err), checkedAt: clock() }
     } finally {
       ticking = false
     }
@@ -316,7 +330,7 @@ export function apply(ctx, rawConfig) {
       handler: (req, res) => {
         if (!isLoopbackRequest(req)) return sendJson(res, 403, { ok: false, error: 'forbidden' })
         if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'method not allowed' })
-        const now = Date.now()
+        const now = clock()
         const before = state
         state = markAcknowledged(state, now)
         if (state !== before) persist(true)
@@ -331,7 +345,7 @@ export function apply(ctx, rawConfig) {
       handler: (req, res) => {
         if (!isLoopbackRequest(req)) return sendJson(res, 403, { ok: false, error: 'forbidden' })
         if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'method not allowed' })
-        const now = Date.now()
+        const now = clock()
         const before = state
         state = markRestDoneAcknowledged(state, now)
         if (state !== before) persist(true)
@@ -342,7 +356,7 @@ export function apply(ctx, rawConfig) {
     try {
       poller = setInterval(() => {
         void tick()
-      }, config.pollMs)
+      }, intervalMs)
       if (poller && typeof poller.unref === 'function') poller.unref()
     } catch {
       poller = null

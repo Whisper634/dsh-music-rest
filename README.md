@@ -31,10 +31,10 @@
 
 要求：macOS、DeepSeek Harness **0.3.0-rc.5 或更高**（0.3.x）、网易云音乐桌面版、系统自带 `pmset` 与 `system_profiler`。
 
-在 DSH 的插件市场搜索 `dsh-music-rest` 安装，或者用 DSH 命令行从 GitHub 安装：
+在 DSH 的插件市场搜索 `dsh-music-rest` 安装，或者用 DSH 命令行安装 GitHub Release 的预构建包：
 
 ```bash
-dsh plugin --profile desktop add github:Whisper634/dsh-music-rest
+dsh plugin --profile desktop add https://github.com/Whisper634/dsh-music-rest/releases/download/v1.0.0/dsh-music-rest-1.0.0.tgz
 ```
 
 `desktop` 是桌面版的 profile 名；其他版本 / Web 请换成你的 profile 名。
@@ -47,10 +47,9 @@ dsh plugin --profile desktop add github:Whisper634/dsh-music-rest
 | 键 | 默认 | 说明 |
 | --- | --- | --- |
 | `listenMinutes` | `60` | 连续听多久提醒（分钟，正数） |
-| `restMinutes` | `10` | 休息 / 清零阈值（分钟）；也是提醒后继续听的再提醒间隔 |
+| `restMinutes` | `10` | 休息 / 清零阈值（分钟）；也是提醒后继续听的再提醒间隔。低于 `2 × pollSeconds` 时会自动抬高到该下限 |
 | `pollSeconds` | `10` | 轮询间隔（秒，1–120） |
 | `sound` | `Glass` | macOS 系统提示音名称；`false`、`null` 或空串为静音 |
-| `notifier` | `auto` | `auto` 先试 Electron 通知，失败再 `osascript`；也可强制 `electron` / `osascript` |
 | `notifyLanguage` | `auto` | 系统通知语言：`auto` 跟随 DSH 当前界面语言，或 `zh` / `en` |
 
 示例（`cordis.patch.yml` 中的插件行）：
@@ -64,7 +63,6 @@ dsh plugin --profile desktop add github:Whisper634/dsh-music-rest
         restMinutes: 10
         pollSeconds: 10
         sound: Glass
-        notifier: auto
         notifyLanguage: auto
 ```
 
@@ -85,7 +83,7 @@ dsh plugin --profile desktop add github:Whisper634/dsh-music-rest
 ## 隐私与接口
 
 - 纯本地运行：**不联网、不采集声音、不读取曲目 / 歌单**，不需要任何账号或 API Key。
-- 只调用系统自带工具：`/usr/bin/pmset`、`/usr/sbin/system_profiler`、`/usr/bin/osascript`（以及 Electron 通知失败时的回退）。
+- 只调用系统自带工具：`/usr/bin/pmset`、`/usr/sbin/system_profiler`、`/usr/bin/osascript`。
 - 状态保存在 `~/.dsh/dsh-music-rest.json`（只含进度、提醒时间与少量本机设备名，权限 600）。
 - 本地 HTTP 路由只允许回环地址和本机 Origin 的请求：
   - `GET /dsh-music-rest/state.json` — 状态快照（支持 `?lang=zh|en` 与 `HEAD`）
@@ -98,11 +96,11 @@ dsh plugin --profile desktop add github:Whisper634/dsh-music-rest
 - **显示「听歌状态检测失败」**：手动运行 `pmset -g assertions | grep -i netease` 与
   `system_profiler SPAudioDataType -json | head` 看系统是否报错；插件会冻结计时，下一轮成功采集后自动恢复。
 - **系统通知没弹出**：检查 macOS 通知中心里 DSH / 脚本编辑器的通知权限、勿扰模式；默认带 Glass 提示音，可把 `sound` 设为 `false` 静音。
-- **通知来源显示「脚本编辑器」**：当 Electron 原生通知不可用时，`auto` 会用 `osascript` 兜底，
-  macOS 会把这类通知记在脚本编辑器名下，属正常现象。可设 `notifier: osascript` 省去尝试，
-  或 `notifier: electron` 排查原生通知。状态快照里的 `notification.attempts` 记录了每次尝试的通道和错误。
-- **想调短时间测试**：把 `listenMinutes` / `restMinutes` 改成 `0.1` / `0.05`，`pollSeconds` 改成 `1`，
+- **通知来源显示「脚本编辑器」**：插件通过 `osascript` 发系统通知，macOS 会把这类通知记在脚本编辑器名下，属正常现象。
+  发送失败时可在本地状态快照的 `notification` 字段看到错误（`ok: false` + `error`）。
+- **想调短时间测试**：把 `listenMinutes` / `restMinutes` 改成 `0.1` / `0.1`，`pollSeconds` 改成 `1`，
   重新加载插件即可看到到点、休息完成与状态恢复流程；测完记得改回 `60` / `10` / `10`。
+  注意 `restMinutes` 低于 `2 × pollSeconds` 秒对应的分钟数时会被自动抬高。
 
 ## 限制
 
@@ -133,8 +131,8 @@ ELECTRON_RUN_AS_NODE=1 "$DSH_NODE_EXECUTABLE" --test test/*.test.mjs
 - `client.js` — DSH Web 客户端：状态条（`conversation.composer.dock`）与右上角卡片（`shell.overlay`）
 - `lib/detector.js` — 解析 `pmset` 播放断言；`lib/audio.js` — 识别默认音频输出是否耳机
 - `lib/state.js` — 纯函数状态机（计时 / 休息 / 提醒 / 恢复）；`lib/config.js` — 配置归一化
-- `lib/messages.js` / `lib/notify.js` — 中英文通知文案、Electron / osascript 通知
-- `test/` — 25 个单元测试：状态机、耳机解析、回环请求校验
+- `lib/messages.js` / `lib/notify.js` — 中英文通知文案、`osascript` 系统通知
+- `test/` — 34 个单元测试：状态机、耳机识别、回环 / Origin 校验、HTTP 路由与持久化、通知调用与参数转义
 
 ## English summary
 
@@ -149,7 +147,7 @@ It never records audio, reads track listings, or sends data anywhere; state stay
 Install from the DSH plugin marketplace, or:
 
 ```bash
-dsh plugin --profile desktop add github:Whisper634/dsh-music-rest
+dsh plugin --profile desktop add https://github.com/Whisper634/dsh-music-rest/releases/download/v1.0.0/dsh-music-rest-1.0.0.tgz
 ```
 
 ## License

@@ -306,6 +306,32 @@ test('playing out loud through speakers never counts, and never fakes a rest-com
   assert.equal(afterDone.overlayVisible, false)
 })
 
+test('rest-complete still fires after quitting DSH before the stop was ever saved', () => {
+  // 提醒后用户停了播放，但 DSH 在下一次 tick / 落盘前就退出了：
+  // 磁盘上仍是 playing:true、pausedSince:null，只有 savedAt。
+  const state = {
+    ...createState(T0),
+    listenedSeconds: 3600,
+    lastReminderListened: 3600,
+    lastReminderAt: T0,
+    reminderCount: 1,
+    acknowledged: true,
+    lastSeenAt: T0,
+    playing: true,
+  }
+  const savedAt = T0 + 10_000
+  const reopenAt = savedAt + 600_000 + 5_000
+  const restored = restoreState({ ...state, savedAt }, reopenAt, CFG)
+  assert.equal(restored.listenedSeconds, 3600)
+  assert.equal(restored.lastReminderListened, 3600)
+  assert.equal(restored.pausedSince, savedAt)
+
+  const boot = step(restored, { ok: true, playing: false, mediaPlaying: false }, reopenAt, CFG)
+  assert.equal(boot.events.length, 1)
+  assert.deepEqual(boot.events[0], { type: 'rest-done', restSeconds: 600 })
+  assert.equal(describe(boot.state, reopenAt, CFG).restDoneVisible, true)
+})
+
 test('first observation bootstraps from the pmset elapsed time, never backwards', () => {
   const state = createState(T0)
   const boot = step(state, { ok: true, playing: true, elapsedSeconds: 1234 }, T0, CFG)
@@ -368,23 +394,33 @@ test('normalizeConfig applies defaults, clamps and rejects nonsense', () => {
     restMinutes: 10,
     pollSeconds: 10,
     sound: 'Glass',
-    notifier: 'auto',
     notifyLanguage: 'auto',
   })
-  const config = normalizeConfig({ listenMinutes: 0.2, restMinutes: 0.1, pollSeconds: 1, sound: false, notifier: 'osascript' })
+  const config = normalizeConfig({ listenMinutes: 0.2, restMinutes: 0.1, pollSeconds: 1, sound: false })
   assert.equal(config.listenSec, 12)
   assert.equal(config.restSec, 6)
   assert.equal(config.pollMs, 1000)
   assert.equal(config.sound, null)
-  assert.equal(config.notifier, 'osascript')
 
   assert.equal(normalizeConfig({ pollSeconds: 0 }).pollMs, 10_000)
   assert.equal(normalizeConfig({ pollSeconds: 999 }).pollMs, 120_000)
   assert.equal(normalizeConfig({ listenMinutes: -1 }).listenSec, 3600)
-  assert.equal(normalizeConfig({ notifier: 'bogus' }).notifier, 'auto')
   assert.equal(normalizeConfig({ notifyLanguage: 'bogus' }).notifyLanguage, 'auto')
   assert.equal(normalizeConfig({ notifyLanguage: 'en' }).notifyLanguage, 'en')
   assert.equal(normalizeConfig({ sound: '' }).sound, null)
+})
+
+test('a rest window is never shorter than two poll intervals, and durations are bounded', () => {
+  // 6s 的休息窗口配 10s 轮询：不能允许，否则每个 gap 都大于 restMs，进度会被反复清零。
+  const shortRest = normalizeConfig({ restMinutes: 0.1, pollSeconds: 10 })
+  assert.equal(shortRest.restSec, 20)
+  assert.equal(shortRest.restMinutes, 1 / 3)
+  assert.equal(normalizeConfig({ restMinutes: 0.2, pollSeconds: 10 }).restSec, 20)
+  assert.equal(normalizeConfig({ restMinutes: 0.1, pollSeconds: 1 }).restSec, 6)
+
+  // watch 出 1440 分钟的上限，且不会在换算秒时溢出成 Infinity。
+  assert.equal(normalizeConfig({ listenMinutes: 1e308 }).listenSec, 86_400)
+  assert.equal(normalizeConfig({ restMinutes: 1e308 }).restSec, 86_400)
 })
 
 test('formatDuration renders compact Chinese durations', () => {

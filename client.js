@@ -351,6 +351,8 @@ window.__ModuleLoader__.load({
     const store = (() => {
       let current = { loaded: false, data: null, error: null };
       let inflight = null;
+      let requestSeq = 0;
+      let appliedSeq = 0;
       let timer = null;
       let visibilityBound = false;
       const subscribers = new Set();
@@ -368,7 +370,8 @@ window.__ModuleLoader__.load({
 
       function refresh() {
         if (inflight) return inflight;
-        inflight = (async () => {
+        const seq = ++requestSeq;
+        const request = (async () => {
           try {
             const res = await fetch(STATE_URL + "?lang=" + (uiLanguage === "en" ? "en" : "zh"), {
               cache: "no-store",
@@ -377,14 +380,18 @@ window.__ModuleLoader__.load({
             if (!res.ok) throw new Error("HTTP " + res.status);
             const data = await res.json();
             if (!data || data.ok !== true) throw new Error((data && data.error) || "invalid state");
+            if (seq < appliedSeq) return;
+            appliedSeq = seq;
             emit({ loaded: true, data, error: null });
           } catch (error) {
+            if (seq < appliedSeq) return;
             emit({ loaded: true, data: current.data, error: String((error && error.message) || error) });
           } finally {
-            inflight = null;
+            if (inflight === request) inflight = null;
           }
         })();
-        return inflight;
+        inflight = request;
+        return request;
       }
 
       function onVisibility() {
@@ -428,6 +435,10 @@ window.__ModuleLoader__.load({
           if (!res.ok) throw new Error("HTTP " + res.status);
           const data = await res.json();
           if (!data || data.ok !== true) throw new Error((data && data.error) || "invalid state");
+          // 确认成功：作废在途 GET，避免旧快照晚到把卡片 / 状态条闪回，并允许马上重新拉取。
+          requestSeq += 1;
+          appliedSeq = requestSeq;
+          inflight = null;
           emit({ loaded: true, data, error: null });
           return true;
         } catch (error) {
@@ -545,7 +556,7 @@ window.__ModuleLoader__.load({
     function phaseOf(data) {
       if (!data || data.ok !== true) return "boot";
       if (data.breakDue === true) {
-        return data.resting === true ? "resting" : "due:" + (Number(data.reminderCount) || 0);
+        return data.resting === true ? "resting" : "due";
       }
       if (data.restDoneVisible === true) return "rest-done";
       if (data.detection && data.detection.ok === false) return "detect-error";
@@ -575,14 +586,21 @@ window.__ModuleLoader__.load({
       const data = snap.data;
       const offline = !!snap.error;
       const phase = offline ? "offline" : phaseOf(data);
+      // due 要带上本次提醒的时间戳：清零后 reminderCount 会重新从 1 开始，
+      // 不能只靠计数判断“是不是新的一次提醒”；语言切换也要重新播报。
+      const phaseKey =
+        phase +
+        "|" +
+        uiLanguage +
+        (phase === "due" ? "|" + String((data && data.lastReminderAt) || "") : "");
       const [announcement, setAnnouncement] = React.useState("");
       const lastPhase = React.useRef(null);
 
       // 无障碍播报只在「阶段」变化时更新（开听/暂停/到点/休息开始/检测失败），
       // 不会跟着每 2 秒一次的倒计时刷屏。
       React.useEffect(() => {
-        if (lastPhase.current === phase) return;
-        lastPhase.current = phase;
+        if (lastPhase.current === phaseKey) return;
+        lastPhase.current = phaseKey;
         if (phase === "listening") {
           setAnnouncement(
             t("a11y.listening", {
@@ -595,7 +613,7 @@ window.__ModuleLoader__.load({
         } else if (phase === "resting") {
           const remaining = Number(data.restRemainingSeconds) > 0 ? data.restRemainingSeconds : data.restSeconds;
           setAnnouncement(t("a11y.resting", { rest: formatSpan(remaining, t) }));
-        } else if (phase.indexOf("due:") === 0) {
+        } else if (phase === "due") {
           setAnnouncement(
             t("a11y.due", {
               listened: compactMinutes(data.listenedSeconds),
@@ -613,7 +631,7 @@ window.__ModuleLoader__.load({
         } else {
           setAnnouncement("");
         }
-      }, [phase, data, t]);
+      }, [phaseKey]);
 
       const live = h(
         "span",
