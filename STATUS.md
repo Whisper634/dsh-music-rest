@@ -16,6 +16,9 @@
 
 ## 未完成 / 下一步
 
+- **自动化跟进已设置**：DSH 定时任务 `schedule-46af3c70-71ff-47d7-95fb-945c897ab31f`
+  （标题「dsh-music-rest 发布收尾：npm + 插件市场收录」）。首次 2026-12-27 22:20 CST，
+  之后每天 22:20，共 14 次；自动检查 npm 登录并按需发布，仓库满 1 天后提交市场收录 PR。
 - **npm**：没有 npm 登录（`npm whoami` → ENEEDAUTH）。名字 `dsh-music-rest` 在
   registry 返回 404（可用）。登录后可 `npm publish` 首版（或 `npm publish dist/dsh-music-rest-1.0.0.tgz`）。
 - **awesome-dsh-plugin 收录**：投稿条目已备好 `docs/awesome-dsh-plugin-entry.yml`
