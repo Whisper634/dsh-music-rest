@@ -31,7 +31,8 @@
 
 要求：macOS、DeepSeek Harness **0.3.0-rc.5 或更高**（0.3.x）、网易云音乐桌面版、系统自带 `pmset` 与 `system_profiler`。
 
-在 DSH 的插件市场搜索 `dsh-music-rest` 安装，或者用 DSH 命令行安装 GitHub Release 的预构建包：
+目前可以用 DSH 命令行安装 GitHub Release 的预构建包（源码与更新见
+[Whisper634/dsh-music-rest](https://github.com/Whisper634/dsh-music-rest)）：
 
 ```bash
 dsh plugin --profile desktop add https://github.com/Whisper634/dsh-music-rest/releases/download/v1.0.0/dsh-music-rest-1.0.0.tgz
