@@ -1,6 +1,6 @@
 # dsh-music-rest 状态
 
-更新时间：2026-12-26 22:16（Asia/Shanghai）
+更新时间：2026-12-26 22:53（Asia/Shanghai）
 
 ## 已完成
 
@@ -17,10 +17,9 @@
 ## 未完成 / 下一步
 
 - **自动化跟进已设置**：DSH 定时任务 `schedule-46af3c70-71ff-47d7-95fb-945c897ab31f`
-  （标题「dsh-music-rest 发布收尾：npm + 插件市场收录」）。首次 2026-12-27 22:20 CST，
-  之后每天 22:20，共 14 次；自动检查 npm 登录并按需发布，仓库满 1 天后提交市场收录 PR。
-- **npm**：没有 npm 登录（`npm whoami` → ENEEDAUTH）。名字 `dsh-music-rest` 在
-  registry 返回 404（可用）。登录后可 `npm publish` 首版（或 `npm publish dist/dsh-music-rest-1.0.0.tgz`）。
+  （标题「dsh-music-rest 插件市场收录跟进」）。首次 2026-12-27 22:20 CST，
+  之后每天 22:20，共 14 次；仓库满 1 天后提交市场收录 PR 并跟进审核结果。
+- **npm**：不适用——用户没有 npm 账号，取消 npm 发布；使用 GitHub Release 预构建包安装。
 - **awesome-dsh-plugin 收录**：投稿条目已备好 `docs/awesome-dsh-plugin-entry.yml`
   （category: notify）。规则要求仓库创建满 1 天（约 12-27 22:10 后）才可开 PR：
   向 `awesome-dsh-plugin/awesome-dsh-plugin` 提交 `data/plugins/Whisper634__dsh-music-rest.yml`。
