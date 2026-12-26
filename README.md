@@ -1,0 +1,157 @@
+# dsh-music-rest · 听歌休息提醒
+
+[![tests](https://github.com/Whisper634/dsh-music-rest/actions/workflows/test.yml/badge.svg)](https://github.com/Whisper634/dsh-music-rest/actions/workflows/test.yml)
+[![license](https://img.shields.io/github/license/Whisper634/dsh-music-rest)](LICENSE)
+
+一个给 **DeepSeek Harness（DSH）** 的 macOS 插件：**只在戴着耳机听网易云音乐时计时**。
+连续听满 60 分钟，用 macOS 系统通知和 DSH 里的浮层提醒你休息 10 分钟；
+真的停下来休满 10 分钟，再提醒一次「休息完成」。
+
+> 不是“打开网易云就开始倒计时”：外放不算，拔掉耳机的那一刻暂停计时，也不会把外放当成休息。
+
+## 特性
+
+- **只在“耳机 + 播放”时计时**：每 10 秒检查网易云音乐是否有播放断言，再读取系统默认音频输出。
+  3.5mm 耳机孔、蓝牙耳机 / 头戴耳机、USB 耳机才计入；内置扬声器、显示器、蓝牙音箱等外放一律不计时，也不会触发提醒。
+  状态条会显示「外放中 · 不计时」或「已暂停 · 已听 N 分钟」。
+- **60 分钟到点提醒**：系统通知（默认带 Glass 提示音）+ DSH 右上角卡片 + 输入框下方状态条；
+  中文 / 英文界面跟随 DSH，通知文案也跟随界面语言。
+- **休息与再提醒**：点「知道了」只收起当前这条卡片。如果继续听，每多听 10 分钟再次提醒；
+  停播休息满 10 分钟自动清零。提醒过之后真的靠停播休满 10 分钟，会提醒「休息完成」。
+- **暂停不丢进度**：暂停不足 10 分钟，回来接着算；暂停、停止或拔掉耳机满 10 分钟，已听时间清零。
+- **可靠的小细节**：
+  - 首次启动或恢复时，如果已经在戴耳机听歌，用系统播放断言的持续时间补齐已听时间；
+  - DSH 关闭期间休满 10 分钟，重新打开会补发「休息完成」；
+  - pmset 或音频输出读取失败时冻结计时并显示「听歌状态检测失败」，不会假装还在听或没在听；
+  - 卡片出现时焦点移到「知道了」，按 Esc 也能确认，关闭后焦点回到原处；
+    读屏只在阶段变化时播报，不跟着倒计时刷屏；
+  - 卡片按钮有请求中 / 失败提示，提醒服务断开时会显示离线提示。
+
+## 安装
+
+要求：macOS、DeepSeek Harness **0.3.0-rc.5 或更高**（0.3.x）、网易云音乐桌面版、系统自带 `pmset` 与 `system_profiler`。
+
+在 DSH 的插件市场搜索 `dsh-music-rest` 安装，或者用 DSH 命令行从 GitHub 安装：
+
+```bash
+dsh plugin --profile desktop add github:Whisper634/dsh-music-rest
+```
+
+`desktop` 是桌面版的 profile 名；其他版本 / Web 请换成你的 profile 名。
+安装后插件会出现在 DSH 的插件列表里，**无需重启**；用网易云播放音乐后，输入框下方会出现听歌状态条。
+
+## 配置
+
+在 profile 的 bundle patch / 该插件行的 `config` 中覆盖；所有键都可省略。改完重新加载插件（DSH 的插件页停用再启用）生效。
+
+| 键 | 默认 | 说明 |
+| --- | --- | --- |
+| `listenMinutes` | `60` | 连续听多久提醒（分钟，正数） |
+| `restMinutes` | `10` | 休息 / 清零阈值（分钟）；也是提醒后继续听的再提醒间隔 |
+| `pollSeconds` | `10` | 轮询间隔（秒，1–120） |
+| `sound` | `Glass` | macOS 系统提示音名称；`false`、`null` 或空串为静音 |
+| `notifier` | `auto` | `auto` 先试 Electron 通知，失败再 `osascript`；也可强制 `electron` / `osascript` |
+| `notifyLanguage` | `auto` | 系统通知语言：`auto` 跟随 DSH 当前界面语言，或 `zh` / `en` |
+
+示例（`cordis.patch.yml` 中的插件行）：
+
+```yaml
+- insert:
+    - id: dsh-music-rest
+      name: dsh-music-rest
+      config:
+        listenMinutes: 60
+        restMinutes: 10
+        pollSeconds: 10
+        sound: Glass
+        notifier: auto
+        notifyLanguage: auto
+```
+
+## 判断耳机的方式
+
+- **网易云是否在放**：`/usr/bin/pmset -g assertions` 中是否有网易云音乐的
+  `PreventUserIdleSystemSleep named: "NetEase CloudMusic is playing music"` 断言；
+  断言在播放时出现、暂停 / 停止时消失。只读断言，不读曲目信息。
+- **默认输出是不是耳机**：`/usr/sbin/system_profiler SPAudioDataType -json` →
+  当前带有 `coreaudio_default_audio_output_device: spaudio_yes` 的设备。
+  - 内置设备：看当前数据源 `coreaudio_output_source` 是否变成「耳机 / 外接耳机 / Headphones」（3.5mm 耳机孔）；
+  - 蓝牙 / USB / 其他设备：看设备名是否含耳机类关键词；蓝牙设备名看不出来时，用 `SPBluetoothDataType -json`
+    的已连接设备 `minorType`（Headphones / Headset）判断；
+  - 名字含 Speaker / Display / 音箱 / 扬声器等时按外放处理；两者都像时宁可当外放（不误提醒）。
+
+性能上，只有在网易云真的在播放时才调用 `system_profiler`；闲置或仅戴耳机时不启动它。
+
+## 隐私与接口
+
+- 纯本地运行：**不联网、不采集声音、不读取曲目 / 歌单**，不需要任何账号或 API Key。
+- 只调用系统自带工具：`/usr/bin/pmset`、`/usr/sbin/system_profiler`、`/usr/bin/osascript`（以及 Electron 通知失败时的回退）。
+- 状态保存在 `~/.dsh/dsh-music-rest.json`（只含进度、提醒时间与少量本机设备名，权限 600）。
+- 本地 HTTP 路由只允许回环地址和本机 Origin 的请求：
+  - `GET /dsh-music-rest/state.json` — 状态快照（支持 `?lang=zh|en` 与 `HEAD`）
+  - `POST /dsh-music-rest/ack` — 确认当前听歌提醒（只收起浮层）
+  - `POST /dsh-music-rest/ack-rest-done` — 关闭「休息完成」提醒
+
+## 故障排查
+
+- **没有提醒 / 状态条不出现**：先在状态条看网易云是否真的在放、是否显示「外放中」；确认系统「声音 → 输出」里选的是耳机而不是显示器 / 扬声器。
+- **显示「听歌状态检测失败」**：手动运行 `pmset -g assertions | grep -i netease` 与
+  `system_profiler SPAudioDataType -json | head` 看系统是否报错；插件会冻结计时，下一轮成功采集后自动恢复。
+- **系统通知没弹出**：检查 macOS 通知中心里 DSH / 脚本编辑器的通知权限、勿扰模式；默认带 Glass 提示音，可把 `sound` 设为 `false` 静音。
+- **通知来源显示「脚本编辑器」**：当 Electron 原生通知不可用时，`auto` 会用 `osascript` 兜底，
+  macOS 会把这类通知记在脚本编辑器名下，属正常现象。可设 `notifier: osascript` 省去尝试，
+  或 `notifier: electron` 排查原生通知。状态快照里的 `notification.attempts` 记录了每次尝试的通道和错误。
+- **想调短时间测试**：把 `listenMinutes` / `restMinutes` 改成 `0.1` / `0.05`，`pollSeconds` 改成 `1`，
+  重新加载插件即可看到到点、休息完成与状态恢复流程；测完记得改回 `60` / `10` / `10`。
+
+## 限制
+
+- 仅 macOS，仅针对网易云音乐桌面版；其他播放器、网页版、手机播放不会触发。
+- 耳机判断看的是「当前默认音频输出」：设备名字和系统类型都认不出来时会保守地当作外放；
+  多输出设备 / 聚合设备也可能被当成外放（不误提醒，但可能不计时）。
+- 插件依赖 DSH 运行；DSH 退出期间不会弹出通知（重新打开后可按上文补发「休息完成」）。
+- 系统通知受 macOS 通知权限、勿扰 / 专注模式影响。
+- 如果你的 macOS 版本里 `system_profiler` 的输出字段与本机不同，解析会走「检测失败」而不是乱猜。
+
+## 开发
+
+需要 Node.js 22+。插件没有第三方运行时依赖，全部使用 Node 内置模块：
+
+```bash
+npm test
+```
+
+在只有 DSH 的机器上（没有单独装 Node）：
+
+```bash
+ELECTRON_RUN_AS_NODE=1 "$DSH_NODE_EXECUTABLE" --test test/*.test.mjs
+```
+
+目录：
+
+- `index.js` — 宿主插件：轮询、状态机推进、本地 HTTP 路由与持久化启动 / 清理
+- `client.js` — DSH Web 客户端：状态条（`conversation.composer.dock`）与右上角卡片（`shell.overlay`）
+- `lib/detector.js` — 解析 `pmset` 播放断言；`lib/audio.js` — 识别默认音频输出是否耳机
+- `lib/state.js` — 纯函数状态机（计时 / 休息 / 提醒 / 恢复）；`lib/config.js` — 配置归一化
+- `lib/messages.js` / `lib/notify.js` — 中英文通知文案、Electron / osascript 通知
+- `test/` — 25 个单元测试：状态机、耳机解析、回环请求校验
+
+## English summary
+
+**dsh-music-rest** is a macOS plugin for DeepSeek Harness (DSH) 0.3.0-rc.5+.
+It counts only headphone listening on NetEase Cloud Music (checked every 10 s via the
+`pmset` playback assertion plus the default CoreAudio output). After 60 minutes it shows a
+system notification, a card in DSH, and a status chip under the composer, asking you to take a
+10-minute break. Stop playback for 10 minutes to reset; a "break complete" reminder follows.
+It never records audio, reads track listings, or sends data anywhere; state stays in
+`~/.dsh/dsh-music-rest.json`.
+
+Install from the DSH plugin marketplace, or:
+
+```bash
+dsh plugin --profile desktop add github:Whisper634/dsh-music-rest
+```
+
+## License
+
+[MIT](LICENSE) © 2026 Whisper634
