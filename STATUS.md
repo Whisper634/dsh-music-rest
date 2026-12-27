@@ -20,8 +20,9 @@
 
 ## 插件市场 PR
 
-- PR #27228（open, mergeable_state clean）https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/27228
+- PR #27228（open）https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/27228
   - 分支 Whisper634:add-dsh-music-rest；条目已更新为 v1.0.3（commit e9740ca）
+  - 22:30 UTC+8 复核：e9740ca 的 PR check 正在运行（in_progress，run 52123094107），mergeable_state 暂为 unstable；更新前 3d909be 为 clean
 - 定时任务 `schedule-46af3c70-71ff-47d7-95fb-945c897ab31f` 继续跟踪 PR（每日 22:20）。
 - npm 不适用：用户无 npm 账号，只用 GitHub Release 预构建包。
 - 0.4.0-rc.1 升级后其它已处理：subagent-claude-code/codex 已装 0.4.0-rc.1 后按用户要求卸载；仍不兼容 dsh-paper-reader 1.20.2、dsh-mnemon 1.0.6、dsh-computer-use-ng 0.4.1（禁用）。
