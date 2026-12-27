@@ -26,6 +26,12 @@
 
 ## 待办
 
-- 定时任务 `schedule-46af3c70-71ff-47d7-95fb-945c897ab31f`：每日 22:20，首次 2026-12-27 22:20 CST，提交 awesome-dsh-plugin 收录 PR；`docs/awesome-dsh-plugin-entry.yml` 已指向 v1.0.2。
+- 定时任务 `schedule-46af3c70-71ff-47d7-95fb-945c897ab31f` 后续运行：查看下方 PR 的审核 / 合并状态，有变化再更新本文件。
 - npm 不适用：用户无 npm 账号，只用 GitHub Release 预构建包。
 - UI 截图未补（CUA 授权超时）。
+
+## 插件市场收录
+
+- PR：https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/27228 （2026-12-27 22:21 CST 提交）
+- 状态：open、mergeable clean、无 review / label；CI `check` 于 2026-12-27 22:24 CST **success**（仅 Node 20 deprecation warning）。等待维护者审核。
+- 条目：`data/plugins/Whisper634__dsh-music-rest.yml`（内容与 `docs/awesome-dsh-plugin-entry.yml` 一致，指向 v1.0.2 tarball）。
