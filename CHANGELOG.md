@@ -1,5 +1,11 @@
 # 更新日志
 
+## 1.0.1 — 2026-12-27
+
+- 适配 DeepSeek Harness 0.4.0-rc.1：`engines.dsh` 改为 `^0.4.0-rc.1`。
+- 复核 0.4.0-rc.1 的升级说明，未发现本插件使用的 webServer / slots / locale 接口有破坏性变化。
+- 在 0.4.0-rc.1 上重新加载验证：状态接口、听歌计时与耳机识别恢复，`conversation.composer.dock` 与 `shell.overlay` 占用均为 active。
+
 ## 1.0.0 — 2026-12-26
 
 首个公开版本。

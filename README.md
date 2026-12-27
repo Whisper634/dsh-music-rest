@@ -29,13 +29,13 @@
 
 ## 安装
 
-要求：macOS、DeepSeek Harness **0.3.0-rc.5 或更高**（0.3.x）、网易云音乐桌面版、系统自带 `pmset` 与 `system_profiler`。
+要求：macOS、DeepSeek Harness **0.4.0-rc.1 或更高**（0.4.x）、网易云音乐桌面版、系统自带 `pmset` 与 `system_profiler`。
 
 目前可以用 DSH 命令行安装 GitHub Release 的预构建包（源码与更新见
 [Whisper634/dsh-music-rest](https://github.com/Whisper634/dsh-music-rest)）：
 
 ```bash
-dsh plugin --profile desktop add https://github.com/Whisper634/dsh-music-rest/releases/download/v1.0.0/dsh-music-rest-1.0.0.tgz
+dsh plugin --profile desktop add https://github.com/Whisper634/dsh-music-rest/releases/download/v1.0.1/dsh-music-rest-1.0.1.tgz
 ```
 
 `desktop` 是桌面版的 profile 名；其他版本 / Web 请换成你的 profile 名。
@@ -137,7 +137,7 @@ ELECTRON_RUN_AS_NODE=1 "$DSH_NODE_EXECUTABLE" --test test/*.test.mjs
 
 ## English summary
 
-**dsh-music-rest** is a macOS plugin for DeepSeek Harness (DSH) 0.3.0-rc.5+.
+**dsh-music-rest** is a macOS plugin for DeepSeek Harness (DSH) 0.4.0-rc.1+.
 It counts only headphone listening on NetEase Cloud Music (checked every 10 s via the
 `pmset` playback assertion plus the default CoreAudio output). After 60 minutes it shows a
 system notification, a card in DSH, and a status chip under the composer, asking you to take a
@@ -145,10 +145,10 @@ system notification, a card in DSH, and a status chip under the composer, asking
 It never records audio, reads track listings, or sends data anywhere; state stays in
 `~/.dsh/dsh-music-rest.json`.
 
-Install from the DSH plugin marketplace, or:
+Install the prebuilt GitHub Release package (no build step, no restart needed):
 
 ```bash
-dsh plugin --profile desktop add https://github.com/Whisper634/dsh-music-rest/releases/download/v1.0.0/dsh-music-rest-1.0.0.tgz
+dsh plugin --profile desktop add https://github.com/Whisper634/dsh-music-rest/releases/download/v1.0.1/dsh-music-rest-1.0.1.tgz
 ```
 
 ## License
