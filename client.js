@@ -555,9 +555,9 @@ window.__ModuleLoader__.load({
 
     function phaseOf(data) {
       if (!data || data.ok !== true) return "boot";
-      if (data.breakDue === true) {
-        return data.resting === true ? "resting" : "due";
-      }
+      // 暂停满 1 分钟就开始休息倒计时（不一定到过 60 分钟的提醒），所以 resting 先判。
+      if (data.resting === true) return "resting";
+      if (data.breakDue === true) return "due";
       if (data.restDoneVisible === true) return "rest-done";
       if (data.detection && data.detection.ok === false) return "detect-error";
       if (

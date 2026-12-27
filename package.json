@@ -1,6 +1,6 @@
 {
   "name": "dsh-music-rest",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "网易云音乐听歌休息提醒：只在戴着耳机听歌时计时，连续听满 60 分钟用 macOS 通知和 DSH 浮层提醒你休息 10 分钟",
   "type": "module",
   "main": "index.js",

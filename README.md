@@ -5,6 +5,7 @@
 
 一个给 **DeepSeek Harness（DSH）** 的 macOS 插件：**只在戴着耳机听网易云音乐时计时**。
 连续听满 60 分钟，用 macOS 系统通知和 DSH 里的浮层提醒你休息 10 分钟；
+暂停满 1 分钟就显示休息倒计时（倒计时从暂停那一刻算起，所以这时还剩 9 分钟），
 真的停下来休满 10 分钟，再提醒一次「休息完成」。
 
 > 不是“打开网易云就开始倒计时”：外放不算，拔掉耳机的那一刻暂停计时，也不会把外放当成休息。
@@ -16,9 +17,11 @@
   状态条会显示「外放中 · 不计时」或「已暂停 · 已听 N 分钟」。
 - **60 分钟到点提醒**：系统通知（默认带 Glass 提示音）+ DSH 右上角卡片 + 输入框下方状态条；
   中文 / 英文界面跟随 DSH，通知文案也跟随界面语言。
-- **休息与再提醒**：点「知道了」只收起当前这条卡片。如果继续听，每多听 10 分钟再次提醒；
-  停播休息满 10 分钟自动清零。提醒过之后真的靠停播休满 10 分钟，会提醒「休息完成」。
-- **暂停不丢进度**：暂停不足 10 分钟，回来接着算；暂停、停止或拔掉耳机满 10 分钟，已听时间清零。
+- **休息与再提醒**：点「知道了」只收起当前这条卡片。如果继续听，每多听 10 分钟再次提醒。
+  暂停 / 停止播放满 1 分钟就显示休息倒计时（从暂停那一刻算起），满 10 分钟自动清零并提醒
+  「休息完成」——不管之前有没有到 60 分钟；只拔耳机改外放不算休息，不会显示倒计时。
+- **暂停不丢进度**：暂停不足 5 分钟，回来接着算（停的那几分钟不计入已听时间）；
+  超过 5 分钟才回来，从 0 开始重新计时，也不算完成休息。
 - **可靠的小细节**：
   - 首次启动或恢复时，如果已经在戴耳机听歌，用系统播放断言的持续时间补齐已听时间；
   - DSH 关闭期间休满 10 分钟，重新打开会补发「休息完成」；
@@ -35,7 +38,7 @@
 [Whisper634/dsh-music-rest](https://github.com/Whisper634/dsh-music-rest)）：
 
 ```bash
-dsh plugin --profile desktop add https://github.com/Whisper634/dsh-music-rest/releases/download/v1.0.1/dsh-music-rest-1.0.1.tgz
+dsh plugin --profile desktop add https://github.com/Whisper634/dsh-music-rest/releases/download/v1.0.2/dsh-music-rest-1.0.2.tgz
 ```
 
 `desktop` 是桌面版的 profile 名；其他版本 / Web 请换成你的 profile 名。
@@ -49,6 +52,8 @@ dsh plugin --profile desktop add https://github.com/Whisper634/dsh-music-rest/re
 | --- | --- | --- |
 | `listenMinutes` | `60` | 连续听多久提醒（分钟，正数） |
 | `restMinutes` | `10` | 休息 / 清零阈值（分钟）；也是提醒后继续听的再提醒间隔。低于 `2 × pollSeconds` 时会自动抬高到该下限 |
+| `restStartMinutes` | `1` | 暂停多少分钟后开始显示休息倒计时；倒计时从暂停那一刻算起。不能大于 `restMinutes` |
+| `resumeWindowMinutes` | `5` | 暂停多久以内回来还能接着累计已听时间；超过才从 0 开始。范围 `restStartMinutes`–`restMinutes` |
 | `pollSeconds` | `10` | 轮询间隔（秒，1–120） |
 | `sound` | `Glass` | macOS 系统提示音名称；`false`、`null` 或空串为静音 |
 | `notifyLanguage` | `auto` | 系统通知语言：`auto` 跟随 DSH 当前界面语言，或 `zh` / `en` |
@@ -62,6 +67,8 @@ dsh plugin --profile desktop add https://github.com/Whisper634/dsh-music-rest/re
       config:
         listenMinutes: 60
         restMinutes: 10
+        restStartMinutes: 1
+        resumeWindowMinutes: 5
         pollSeconds: 10
         sound: Glass
         notifyLanguage: auto
@@ -133,7 +140,7 @@ ELECTRON_RUN_AS_NODE=1 "$DSH_NODE_EXECUTABLE" --test test/*.test.mjs
 - `lib/detector.js` — 解析 `pmset` 播放断言；`lib/audio.js` — 识别默认音频输出是否耳机
 - `lib/state.js` — 纯函数状态机（计时 / 休息 / 提醒 / 恢复）；`lib/config.js` — 配置归一化
 - `lib/messages.js` / `lib/notify.js` — 中英文通知文案、`osascript` 系统通知
-- `test/` — 34 个单元测试：状态机、耳机识别、回环 / Origin 校验、HTTP 路由与持久化、通知调用与参数转义
+- `test/` — 35 个单元测试：状态机、耳机识别、回环 / Origin 校验、HTTP 路由与持久化、通知调用与参数转义
 
 ## English summary
 
@@ -141,14 +148,16 @@ ELECTRON_RUN_AS_NODE=1 "$DSH_NODE_EXECUTABLE" --test test/*.test.mjs
 It counts only headphone listening on NetEase Cloud Music (checked every 10 s via the
 `pmset` playback assertion plus the default CoreAudio output). After 60 minutes it shows a
 system notification, a card in DSH, and a status chip under the composer, asking you to take a
-10-minute break. Stop playback for 10 minutes to reset; a "break complete" reminder follows.
+10-minute break. Once playback has been paused for 1 minute the rest countdown starts
+(measured from the moment playback stopped); resuming within 5 minutes keeps the progress,
+staying paused for 10 minutes resets it and shows a "break complete" reminder.
 It never records audio, reads track listings, or sends data anywhere; state stays in
 `~/.dsh/dsh-music-rest.json`.
 
 Install the prebuilt GitHub Release package (no build step, no restart needed):
 
 ```bash
-dsh plugin --profile desktop add https://github.com/Whisper634/dsh-music-rest/releases/download/v1.0.1/dsh-music-rest-1.0.1.tgz
+dsh plugin --profile desktop add https://github.com/Whisper634/dsh-music-rest/releases/download/v1.0.2/dsh-music-rest-1.0.2.tgz
 ```
 
 ## License

@@ -5,6 +5,8 @@
       config:
         listenMinutes: 60
         restMinutes: 10
+        restStartMinutes: 1
+        resumeWindowMinutes: 5
         pollSeconds: 10
         sound: Glass
         notifyLanguage: auto

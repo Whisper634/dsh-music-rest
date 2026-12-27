@@ -6,7 +6,7 @@ import { parseElapsed, parsePmsetAssertions } from '../lib/detector.js'
 import { formatDuration } from '../index.js'
 import { normalizeLanguage, reminderCopy, restDoneCopy } from '../lib/messages.js'
 
-const CFG = { listenSec: 3600, restSec: 600 }
+const CFG = { listenSec: 3600, restSec: 600, restStartSec: 60, resumeWindowSec: 300 }
 const T0 = 1_700_000_000_000
 
 test('parseElapsed understands h:mm:ss and d-hh:mm:ss', () => {
@@ -126,7 +126,7 @@ test('acknowledge hides only the current reminder and never resurrects after res
   assert.equal(idle.acknowledged, false)
 })
 
-test('a pause shorter than the rest window keeps progress; a full rest resets it', () => {
+test('休息计时在暂停 1 分钟后开始并算上那 1 分钟；5 分钟内回来会接着累计', () => {
   let state = createState(T0)
   state.listenedSeconds = 1800
   state.lastSeenAt = T0
@@ -137,25 +137,58 @@ test('a pause shorter than the rest window keeps progress; a full rest resets it
   state = step(state, { ok: true, playing: false }, t, CFG).state
   assert.equal(state.pausedSince, t)
 
-  // 5 minutes paused: still not reset.
-  state = step(state, { ok: true, playing: false }, t + 300_000, CFG).state
+  // 59 秒：还没到 1 分钟，不算休息计时。
+  assert.equal(describe(state, t + 59_000, CFG).resting, false)
+  // 满 1 分钟：开始显示休息计时；已过去的这 1 分钟算进总休息时长 → 还剩 9 分钟。
+  const started = describe(state, t + 60_000, CFG)
+  assert.equal(started.resting, true)
+  assert.equal(started.breakDue, false)
+  assert.equal(started.overlayVisible, false)
+  assert.equal(started.restRemainingSeconds, 540)
+  // 没有到点提醒时，还不会弹「该休息了」卡片，只在状态条显示倒计时。
+  assert.equal(describe(state, t + 299_000, CFG).restRemainingSeconds, 301)
+  state = step(state, { ok: true, playing: false }, t + 295_000, CFG).state
   assert.equal(Math.round(state.listenedSeconds), 1800)
-  assert.equal(state.pausedSince, t)
 
-  // Resume at +310s: the pause gap is not counted; the timer continues.
-  let r = step(state, { ok: true, playing: true }, t + 310_000, CFG)
+  // 4:55 按了播放、下一轮 5:05 才被观测到：上一次观测还在 5 分钟内，
+  // 不能因为轮询粒度把人误判成“超过 5 分钟”。空档不计入，58 分钟原进度保留。
+  let r = step(state, { ok: true, playing: true }, t + 305_000, CFG)
   state = r.state
   assert.equal(r.events.length, 0)
   assert.equal(state.pausedSince, null)
   assert.equal(Math.round(state.listenedSeconds), 1800)
 
-  r = step(state, { ok: true, playing: true }, t + 320_000, CFG)
+  r = step(state, { ok: true, playing: true }, t + 315_000, CFG)
   state = r.state
   assert.equal(Math.round(state.listenedSeconds), 1810)
 
-  // Now stop again and wait out the full 10 minutes → reset.
-  const stop = t + 330_000
+  // 再停一次，这次等满 5 分钟才回来 → 已听时间清零、从头开始，也不算完成休息。
+  const stop = t + 315_000
   state = step(state, { ok: true, playing: false }, stop, CFG).state
+  // 5 分钟那一轮仍然看到暂停；之后才恢复 → 确定超过窗口。
+  state = step(state, { ok: true, playing: false }, stop + 300_000, CFG).state
+  const late = step(state, { ok: true, playing: true }, stop + 310_000, CFG)
+  assert.equal(late.events.length, 0)
+  assert.equal(late.state.listenedSeconds, 0)
+  assert.equal(late.state.lastReminderListened, null)
+  assert.equal(late.state.restDoneAt, null)
+  assert.equal(late.state.lastResetAt, stop + 310_000)
+  assert.equal(late.state.pausedSince, null)
+})
+
+test('pause for 10 minutes without any reminder completes a rest and notifies', () => {
+  let state = createState(T0)
+  state.listenedSeconds = 1800
+  state.lastSeenAt = T0
+  state.playing = true
+  const stop = T0 + 10_000
+  state = step(state, { ok: true, playing: false }, stop, CFG).state
+
+  const fiveMinutes = describe(state, stop + 300_000, CFG)
+  assert.equal(fiveMinutes.resting, true)
+  assert.equal(fiveMinutes.restRemainingSeconds, 300)
+  assert.equal(fiveMinutes.breakDue, false)
+
   const after = step(state, { ok: true, playing: false }, stop + 600_000, CFG)
   state = after.state
   assert.equal(state.listenedSeconds, 0)
@@ -163,9 +196,9 @@ test('a pause shorter than the rest window keeps progress; a full rest resets it
   assert.equal(state.reminderCount, 0)
   assert.equal(state.lastResetAt, stop + 600_000)
   assert.equal(describe(state, stop + 600_000, CFG).breakDue, false)
-  // There was no reminder, so no "rest complete" reminder either.
-  assert.equal(after.events.length, 0)
-  assert.equal(state.restDoneAt, null)
+  assert.deepEqual(after.events, [{ type: 'rest-done', restSeconds: 600 }])
+  assert.equal(state.restDoneAt, stop + 600_000)
+  assert.equal(describe(state, stop + 600_000, CFG).restDoneVisible, true)
 })
 
 test('after a reminder, stopping playback shows the resting countdown', () => {
@@ -180,11 +213,18 @@ test('after a reminder, stopping playback shows the resting countdown', () => {
   const pausedAt = T0 + 60_000
   state = step(state, { ok: true, playing: false }, pausedAt, CFG).state
 
+  // 刚停下来的第 1 分钟内，仍然只是「该休息了」的到点提醒，还没开始休息倒计时。
   const soon = describe(state, pausedAt + 1_000, CFG)
-  assert.equal(soon.resting, true)
+  assert.equal(soon.resting, false)
   assert.equal(soon.breakDue, true)
-  assert.equal(soon.restRemainingSeconds, 599)
+  assert.equal(soon.restRemainingSeconds, 0)
   assert.equal(soon.overlayVisible, true)
+  // 满 1 分钟开始休息倒计时，把刚过去的 1 分钟算进去 → 还剩 9 分钟。
+  const resting = describe(state, pausedAt + 60_000, CFG)
+  assert.equal(resting.resting, true)
+  assert.equal(resting.breakDue, true)
+  assert.equal(resting.restRemainingSeconds, 540)
+  assert.equal(resting.overlayVisible, true)
 
   const late = describe(state, pausedAt + 600_000, CFG)
   assert.equal(late.breakDue, false)
@@ -297,6 +337,11 @@ test('playing out loud through speakers never counts, and never fakes a rest-com
   reminded.playing = true
   const pausedAt = T0 + 60_000
   reminded = step(reminded, { ok: true, playing: false, mediaPlaying: true }, pausedAt, CFG).state
+  // 拔掉耳机但网易云还在外放：不算休息，不显示休息倒计时。
+  const externalView = describe(reminded, pausedAt + 61_000, CFG)
+  assert.equal(externalView.resting, false)
+  assert.equal(externalView.restRemainingSeconds, 0)
+  assert.equal(externalView.breakDue, true)
   const after = step(reminded, { ok: true, playing: false, mediaPlaying: true }, pausedAt + 610_000, CFG)
   assert.equal(after.events.length, 0)
   assert.equal(after.state.listenedSeconds, 0)
@@ -392,6 +437,8 @@ test('normalizeConfig applies defaults, clamps and rejects nonsense', () => {
   assert.deepEqual(publicConfig(normalizeConfig(undefined)), {
     listenMinutes: 60,
     restMinutes: 10,
+    restStartMinutes: 1,
+    resumeWindowMinutes: 5,
     pollSeconds: 10,
     sound: 'Glass',
     notifyLanguage: 'auto',
@@ -408,6 +455,13 @@ test('normalizeConfig applies defaults, clamps and rejects nonsense', () => {
   assert.equal(normalizeConfig({ notifyLanguage: 'bogus' }).notifyLanguage, 'auto')
   assert.equal(normalizeConfig({ notifyLanguage: 'en' }).notifyLanguage, 'en')
   assert.equal(normalizeConfig({ sound: '' }).sound, null)
+
+  // 两个暂停门槛可配置，默认 1 分钟 / 5 分钟。
+  const pausedCfg = normalizeConfig({ restStartMinutes: 2, resumeWindowMinutes: 6 })
+  assert.equal(pausedCfg.restStartSec, 120)
+  assert.equal(pausedCfg.resumeWindowSec, 360)
+  assert.equal(pausedCfg.restStartMinutes, 2)
+  assert.equal(pausedCfg.resumeWindowMinutes, 6)
 })
 
 test('a rest window is never shorter than two poll intervals, and durations are bounded', () => {
@@ -417,6 +471,12 @@ test('a rest window is never shorter than two poll intervals, and durations are 
   assert.equal(shortRest.restMinutes, 1 / 3)
   assert.equal(normalizeConfig({ restMinutes: 0.2, pollSeconds: 10 }).restSec, 20)
   assert.equal(normalizeConfig({ restMinutes: 0.1, pollSeconds: 1 }).restSec, 6)
+  // 休息很短时，两个暂停门槛都会被压到休息时长本身，恢复窗口不小于开始时点。
+  const tiny = normalizeConfig({ restMinutes: 0.1, pollSeconds: 1, restStartMinutes: 1, resumeWindowMinutes: 5 })
+  assert.equal(tiny.restStartSec, tiny.restSec)
+  assert.equal(tiny.resumeWindowSec, tiny.restSec)
+  const reversed = normalizeConfig({ restStartMinutes: 7, resumeWindowMinutes: 2 })
+  assert.equal(reversed.resumeWindowSec, reversed.restStartSec)
 
   // watch 出 1440 分钟的上限，且不会在换算秒时溢出成 Infinity。
   assert.equal(normalizeConfig({ listenMinutes: 1e308 }).listenSec, 86_400)
