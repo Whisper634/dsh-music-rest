@@ -1,6 +1,6 @@
 # dsh-music-rest 状态
 
-更新时间：2026-12-27 19:05（Asia/Shanghai）
+更新时间：2026-12-27 19:07（Asia/Shanghai）
 
 ## 已完成
 
@@ -20,6 +20,7 @@
   - `@deepseek-ai/dsh-subagent-codex`：0.3.0-rc.5 → 0.4.0-rc.1，bundle 无 error，2 个 row active。
   - 操作前备份：`/Users/lsh/.dsh/backups/upgrade-repair-20261227-185922/`；安装日志在 profile `.plugin-manager/logs`。
   - 仍未解决：`@ggboy123/dsh-paper-reader` 1.20.2（registry latest 仍不支持 0.4.x）、`dsh-mnemon` 1.0.6（latest 1.0.7 仅支持到 0.4.0-alpha.1）；`dsh-computer-use-ng` 0.4.1 本身不支持 0.3+ 且此前已被用户禁用（现用官方内置 cua）。
+  - 全量回读：profile 共 30 个 bundle，27 个无 error；`list_plugins` 的 292 行中所有 `enabled: true` 的行 `fiberPhase` 均为 active。
 - 本机运行中的插件为 link 到本目录的 1.0.1。
 
 ## 未完成 / 下一步
