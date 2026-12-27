@@ -1,6 +1,6 @@
 # dsh-music-rest 状态
 
-更新时间：2026-12-27 19:07（Asia/Shanghai）
+更新时间：2026-12-27 19:04（Asia/Shanghai）
 
 ## 已完成
 
@@ -14,7 +14,8 @@
   - 改 package.json 后，用 `plugin_manager set_bundle dsh-music-rest enabled=true` 触达并激活（`set_plugin` 对该跳过行报 unknown-plugin）。
   - state 接口 200：listening true、已听 3324s、耳机检测 MOONDROP EDGE（bluetooth-headset）。
   - 客户端槽位 active：`conversation.composer.dock` 的 `dsh-music-rest-dock`(order 5)、`shell.overlay` 的 `dsh-music-rest-overlay`(order 45)。
-  - 注意：0.4.0-rc.1 上未重新跑“到点提醒→休息完成”的真机加速流程；该流程在 0.3.0-rc.5 实测通过，状态机单测本轮全通过。
+  - 19:03:47 到点实测通过：listenedSeconds 3604 时 `breakDue:true`、`overlayVisible:true`、reminderCount 1；系统通知 `ok:true, via:"osascript", kind:"remind"`（标题「听歌休息提醒」）。
+  - 0.4.0-rc.1 上未重新跑“休息完成”的那一段；该流程在 0.3.0-rc.5 实测通过，状态机单测本轮全通过。
 - **同次升级顺带修复的插件**：
   - `@deepseek-ai/dsh-subagent-claude-code`：0.3.0-rc.5 → 0.4.0-rc.1（remove_bundle 后 install_bundle），bundle 无 error，2 个 row active。
   - `@deepseek-ai/dsh-subagent-codex`：0.3.0-rc.5 → 0.4.0-rc.1，bundle 无 error，2 个 row active。
