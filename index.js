@@ -13,6 +13,7 @@ import {
   acknowledgeRestDone as markRestDoneAcknowledged,
   describe,
   restoreState,
+  setRemindersEnabled,
   step,
 } from './lib/state.js'
 import { detectNetease } from './lib/detector.js'
@@ -26,6 +27,7 @@ const STATE_FILE = path.join(STATE_DIR, 'dsh-music-rest.json')
 const ROUTE_STATE = '/dsh-music-rest/state.json'
 const ROUTE_ACK = '/dsh-music-rest/ack'
 const ROUTE_ACK_REST_DONE = '/dsh-music-rest/ack-rest-done'
+const ROUTE_REMINDERS = '/dsh-music-rest/reminders'
 
 /** 播放期间最多每 20 秒落一次盘；状态转折（提醒/确认/清零/卸载）立即写。 */
 const SAVE_EVERY_MS = 20000
@@ -353,6 +355,30 @@ export function apply(ctx, rawConfig, deps) {
       },
     })
 
+    const offReminders = ctx.webServer.register({
+      kind: 'exact',
+      path: ROUTE_REMINDERS,
+      auth,
+      handler: (req, res) => {
+        if (!isLoopbackRequest(req)) return sendJson(res, 403, { ok: false, error: 'forbidden' })
+        if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'method not allowed' })
+        let raw = ''
+        try {
+          raw = String(new URL(req.url || '/', 'http://localhost').searchParams.get('enabled') || '').toLowerCase()
+        } catch {
+          raw = ''
+        }
+        if (raw !== 'true' && raw !== 'false') {
+          return sendJson(res, 400, { ok: false, error: 'enabled must be true or false' })
+        }
+        const now = clock()
+        const before = state
+        state = setRemindersEnabled(state, raw === 'true', now)
+        if (state !== before) persist(true)
+        return sendJson(res, 200, snapshot(now))
+      },
+    })
+
     try {
       poller = setInterval(() => {
         void tick()
@@ -382,6 +408,11 @@ export function apply(ctx, rawConfig, deps) {
       }
       try {
         offAckRestDone()
+      } catch {
+        /* ignore */
+      }
+      try {
+        offReminders()
       } catch {
         /* ignore */
       }

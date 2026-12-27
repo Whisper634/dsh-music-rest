@@ -1,6 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { acknowledge, acknowledgeRestDone, createState, describe, restoreState, step } from '../lib/state.js'
+import {
+  acknowledge,
+  acknowledgeRestDone,
+  createState,
+  describe,
+  restoreState,
+  setRemindersEnabled,
+  step,
+} from '../lib/state.js'
 import { normalizeConfig, publicConfig } from '../lib/config.js'
 import { parseElapsed, parsePmsetAssertions } from '../lib/detector.js'
 import { formatDuration } from '../index.js'
@@ -431,6 +439,68 @@ test('restoreState keeps recent progress but starts fresh after a long absence',
   assert.equal(resumed.state.listenedSeconds, 1800)
   const next = step(resumed.state, { ok: true, playing: true }, T0 + 130_000, CFG)
   assert.equal(Math.round(next.state.listenedSeconds), 1810)
+})
+
+test('turning reminders off clears progress, stops all timers and stays off over a long absence', () => {
+  let state = { ...createState(T0), listenedSeconds: 1800, playing: true, lastSeenAt: T0 }
+  state = step(state, { ok: true, playing: true }, T0 + 10_000, CFG).state
+  assert.equal(describe(state, T0 + 10_000, CFG).remindersEnabled, true)
+
+  const offAt = T0 + 20_000
+  const off = setRemindersEnabled(state, false, offAt)
+  assert.equal(off.remindersEnabled, false)
+  assert.equal(off.remindersChangedAt, offAt)
+  assert.equal(off.listenedSeconds, 0)
+  assert.equal(off.lastReminderListened, null)
+  assert.equal(off.playing, false)
+  assert.equal(setRemindersEnabled(off, false, offAt + 1), off)
+
+  // While off, every observation is ignored: no counting, no reminders, no rest-complete.
+  const frozen = step(off, { ok: true, playing: true, elapsedSeconds: 4000 }, T0 + 3_600_000, CFG)
+  assert.equal(frozen.state, off)
+  assert.deepEqual(frozen.events, [])
+  const desc = describe(off, T0 + 3_600_000, CFG)
+  assert.equal(desc.remindersEnabled, false)
+  assert.equal(desc.listenedSeconds, 0)
+  assert.equal(desc.listening, false)
+  assert.equal(desc.breakDue, false)
+  assert.equal(desc.overlayVisible, false)
+  assert.equal(desc.resting, false)
+  assert.equal(desc.restDoneVisible, false)
+
+  // A long absence must not turn the user's explicit "off" into a fresh resume.
+  const restored = restoreState({ ...off, savedAt: offAt }, offAt + 86_400_000, CFG)
+  assert.equal(restored.remindersEnabled, false)
+  assert.equal(restored.listenedSeconds, 0)
+  assert.equal(restored.lastReminderListened, null)
+  assert.equal(restored.remindersChangedAt, offAt)
+  assert.equal(step(restored, { ok: true, playing: true }, offAt + 86_400_001, CFG).state, restored)
+
+  // Off also dismisses any unanswered rest-complete notice.
+  const done = { ...createState(T0), restDoneAt: T0, restDoneAcknowledged: false }
+  const silent = setRemindersEnabled(done, false, T0 + 10)
+  assert.equal(silent.restDoneAt, null)
+  assert.equal(describe(silent, T0 + 11, CFG).restDoneVisible, false)
+})
+
+test('re-enabling reminders starts fresh at that moment instead of bootstrapping old pmset time', () => {
+  const off = { ...createState(T0), remindersEnabled: false, remindersChangedAt: T0, lastSeenAt: null }
+  const onAt = T0 + 60_000
+  const on = setRemindersEnabled(off, true, onAt)
+  assert.equal(on.remindersEnabled, true)
+  assert.equal(on.remindersChangedAt, onAt)
+  assert.equal(on.lastSeenAt, onAt)
+  assert.equal(on.listenedSeconds, 0)
+  assert.equal(setRemindersEnabled(on, true, onAt + 1), on)
+
+  // pmset still reports the pre-toggle elapsed time; the first tick must stay at zero.
+  const first = step(on, { ok: true, playing: true, elapsedSeconds: 4000 }, onAt, CFG)
+  assert.equal(first.state.listenedSeconds, 0)
+  assert.equal(first.state.playing, true)
+  assert.deepEqual(first.events, [])
+  const next = step(first.state, { ok: true, playing: true, elapsedSeconds: 4001 }, onAt + 10_000, CFG)
+  assert.equal(Math.round(next.state.listenedSeconds), 10)
+  assert.deepEqual(next.events, [])
 })
 
 test('normalizeConfig applies defaults, clamps and rejects nonsense', () => {

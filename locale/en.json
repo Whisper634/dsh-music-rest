@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Listening Break Reminder",
-    "description": "Counts NetEase Cloud Music listening only through headphones. After 60 minutes, get a macOS notification and an in-app card reminding you to take a 10-minute break."
+    "description": "Counts NetEase Cloud Music listening only through headphones. After 60 minutes, get a macOS notification and an in-app card reminding you to take a 10-minute break. You can turn reminders off and back on at any time."
   }
 }

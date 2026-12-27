@@ -22,6 +22,9 @@
   「休息完成」——不管之前有没有到 60 分钟；只拔耳机改外放不算休息，不会显示倒计时。
 - **暂停不丢进度**：暂停不足 5 分钟，回来接着算（停的那几分钟不计入已听时间）；
   超过 5 分钟才回来，从 0 开始重新计时，也不算完成休息。
+- **一键关闭提醒**：听歌状态条和提醒卡片上都有「关闭提醒」。关闭后立即清空本次进度、
+  收起所有卡片、不再计时或发通知；状态条会显示「提醒已关闭 · 开启提醒」，随时可以点一下恢复
+  （从当下重新开始）。关闭状态在 DSH 重启 / 升级后仍保持；再次开启不会用关闭前的播放时长补进度。
 - **可靠的小细节**：
   - 首次启动或恢复时，如果已经在戴耳机听歌，用系统播放断言的持续时间补齐已听时间；
   - DSH 关闭期间休满 10 分钟，重新打开会补发「休息完成」；
@@ -38,7 +41,7 @@
 [Whisper634/dsh-music-rest](https://github.com/Whisper634/dsh-music-rest)）：
 
 ```bash
-dsh plugin --profile desktop add https://github.com/Whisper634/dsh-music-rest/releases/download/v1.0.2/dsh-music-rest-1.0.2.tgz
+dsh plugin --profile desktop add https://github.com/Whisper634/dsh-music-rest/releases/download/v1.0.3/dsh-music-rest-1.0.3.tgz
 ```
 
 `desktop` 是桌面版的 profile 名；其他版本 / Web 请换成你的 profile 名。
@@ -97,6 +100,8 @@ dsh plugin --profile desktop add https://github.com/Whisper634/dsh-music-rest/re
   - `GET /dsh-music-rest/state.json` — 状态快照（支持 `?lang=zh|en` 与 `HEAD`）
   - `POST /dsh-music-rest/ack` — 确认当前听歌提醒（只收起浮层）
   - `POST /dsh-music-rest/ack-rest-done` — 关闭「休息完成」提醒
+  - `POST /dsh-music-rest/reminders?enabled=true|false` — 打开 / 关闭提醒（关闭会清空进度并收起所有提醒）；
+    非法的 `enabled` 返回 400，只接受 POST
 
 ## 故障排查
 
@@ -109,6 +114,8 @@ dsh plugin --profile desktop add https://github.com/Whisper634/dsh-music-rest/re
 - **想调短时间测试**：把 `listenMinutes` / `restMinutes` 改成 `0.1` / `0.1`，`pollSeconds` 改成 `1`，
   重新加载插件即可看到到点、休息完成与状态恢复流程；测完记得改回 `60` / `10` / `10`。
   注意 `restMinutes` 低于 `2 × pollSeconds` 秒对应的分钟数时会被自动抬高。
+- **想暂时不看提醒**：直接点状态条或提醒卡片上的「关闭提醒」。关闭后状态条会留在输入框下方，
+  写着「提醒已关闭 · 开启提醒」；需要时点「开启提醒」即可重新开始计时。
 
 ## 限制
 
@@ -140,7 +147,7 @@ ELECTRON_RUN_AS_NODE=1 "$DSH_NODE_EXECUTABLE" --test test/*.test.mjs
 - `lib/detector.js` — 解析 `pmset` 播放断言；`lib/audio.js` — 识别默认音频输出是否耳机
 - `lib/state.js` — 纯函数状态机（计时 / 休息 / 提醒 / 恢复）；`lib/config.js` — 配置归一化
 - `lib/messages.js` / `lib/notify.js` — 中英文通知文案、`osascript` 系统通知
-- `test/` — 35 个单元测试：状态机、耳机识别、回环 / Origin 校验、HTTP 路由与持久化、通知调用与参数转义
+- `test/` — 38 个单元测试：状态机、耳机识别、回环 / Origin 校验、HTTP 路由与持久化、通知调用与参数转义
 
 ## English summary
 
@@ -151,13 +158,15 @@ system notification, a card in DSH, and a status chip under the composer, asking
 10-minute break. Once playback has been paused for 1 minute the rest countdown starts
 (measured from the moment playback stopped); resuming within 5 minutes keeps the progress,
 staying paused for 10 minutes resets it and shows a "break complete" reminder.
+Turn reminders off from the status chip or the reminder card (this clears the current session and
+silences timers/notifications); turn them back on from the chip to start fresh.
 It never records audio, reads track listings, or sends data anywhere; state stays in
 `~/.dsh/dsh-music-rest.json`.
 
 Install the prebuilt GitHub Release package (no build step, no restart needed):
 
 ```bash
-dsh plugin --profile desktop add https://github.com/Whisper634/dsh-music-rest/releases/download/v1.0.2/dsh-music-rest-1.0.2.tgz
+dsh plugin --profile desktop add https://github.com/Whisper634/dsh-music-rest/releases/download/v1.0.3/dsh-music-rest-1.0.3.tgz
 ```
 
 ## License

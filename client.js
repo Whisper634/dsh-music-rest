@@ -25,6 +25,7 @@ window.__ModuleLoader__.load({
     const STATE_URL = "/dsh-music-rest/state.json";
     const ACK_URL = "/dsh-music-rest/ack";
     const ACK_REST_DONE_URL = "/dsh-music-rest/ack-rest-done";
+    const REMINDERS_URL = "/dsh-music-rest/reminders";
     const POLL_MS = 2000;
     let uiLanguage = "zh";
 
@@ -38,6 +39,11 @@ window.__ModuleLoader__.load({
       "dock.restDone": "休息完成 · 可以继续啦",
       "dock.external": "外放中 · 不计时",
       "dock.externalHint": "当前在通过扬声器/外放播放；戴上耳机才会计时和提醒",
+      "dock.remindersOff": "提醒已关闭",
+      "dock.mute": "关闭提醒",
+      "dock.enable": "开启提醒",
+      "dock.muteHint": "关闭后不再听歌计时、不再弹提醒；随时可以在这里重新开启",
+      "dock.enableHint": "重新开始听歌计时和休息提醒",
       "overlay.title": "该休息一下了",
       "overlay.titleRepeat": "还在听呀？该休息了",
       "overlay.body": "已经连续听了 {listened}，起来走走，让耳朵休息 {rest} 吧。",
@@ -50,6 +56,9 @@ window.__ModuleLoader__.load({
       "overlay.ack": "知道了",
       "overlay.acking": "处理中…",
       "overlay.ackFailed": "没能关掉提醒，请再试一次。",
+      "overlay.mute": "关闭提醒",
+      "overlay.muting": "正在关闭…",
+      "overlay.muteFailed": "没能关闭提醒，请再试一次。",
       "overlay.offline": "暂时连不上提醒服务，这张卡片可能不是最新状态。",
       "a11y.listening": "正在听歌计时：已听 {listened} / {total} 分钟。",
       "a11y.paused": "听歌已暂停，已听 {listened} 分钟。",
@@ -59,6 +68,8 @@ window.__ModuleLoader__.load({
       "a11y.error": "听歌状态检测失败，暂时无法计时。",
       "a11y.offline": "提醒服务暂时连接不上。",
       "a11y.external": "正在外放，未使用耳机，不计时也不提醒。",
+      "a11y.remindersOff": "提醒已关闭。",
+      "a11y.remindersOn": "提醒已开启。",
       "duration.seconds": "{n} 秒",
       "duration.minutes": "{n} 分钟",
       "duration.hours": "{n} 小时",
@@ -76,6 +87,11 @@ window.__ModuleLoader__.load({
       "dock.restDone": "Break complete · Ready when you are",
       "dock.external": "Speakers · not counting",
       "dock.externalHint": "Playing through speakers — only headphone listening is counted",
+      "dock.remindersOff": "Reminders off",
+      "dock.mute": "Turn off",
+      "dock.enable": "Turn on",
+      "dock.muteHint": "No listening timer or reminders until you turn them back on here",
+      "dock.enableHint": "Restart listening tracking and break reminders",
       "overlay.title": "Time for a break",
       "overlay.titleRepeat": "Still listening?",
       "overlay.body": "You've been listening for {listened}. Stand up, stretch, and give your ears {rest} of rest.",
@@ -88,6 +104,9 @@ window.__ModuleLoader__.load({
       "overlay.ack": "Got it",
       "overlay.acking": "Working…",
       "overlay.ackFailed": "Couldn't dismiss the reminder. Please try again.",
+      "overlay.mute": "Turn reminders off",
+      "overlay.muting": "Turning off…",
+      "overlay.muteFailed": "Couldn't turn off reminders. Please try again.",
       "overlay.offline": "Can't reach the reminder service — this card may be out of date.",
       "a11y.listening": "Listening timer: {listened} of {total} minutes.",
       "a11y.paused": "Listening paused. {listened} minutes listened.",
@@ -97,6 +116,8 @@ window.__ModuleLoader__.load({
       "a11y.error": "Playback detection is unavailable, so listening time cannot be tracked right now.",
       "a11y.offline": "The reminder service is unreachable.",
       "a11y.external": "Playing through speakers. Headphones are not in use, so listening is not counted.",
+      "a11y.remindersOff": "Reminders are off.",
+      "a11y.remindersOn": "Reminders are on.",
       "duration.seconds": "{n} sec",
       "duration.minutes": "{n} min",
       "duration.hours": "{n} h",
@@ -181,6 +202,37 @@ window.__ModuleLoader__.load({
 }
 .dsh-music-rest-dock[data-tone="error"] .dsh-music-rest-dock-dot {
   background: var(--dsw-alias-state-error-primary, #c0392b);
+}
+.dsh-music-rest-dock[data-tone="off"] {
+  color: var(--dsw-alias-label-secondary, #6b7280);
+}
+.dsh-music-rest-dock[data-tone="off"] .dsh-music-rest-dock-dot {
+  background: var(--dsw-alias-state-idle-primary, #9ca3af);
+}
+.dsh-music-rest-dock-action {
+  flex: none;
+  margin: 0;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--dsw-alias-brand-primary, #4d6bfe);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 22px;
+  cursor: pointer;
+}
+.dsh-music-rest-dock-action:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.dsh-music-rest-dock-action:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.dsh-music-rest-dock-action:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-primary, #4d6bfe);
+  outline-offset: 1px;
 }
 .dsh-music-rest-sr {
   position: absolute;
@@ -318,6 +370,39 @@ window.__ModuleLoader__.load({
   cursor: pointer;
   transition: background 150ms ease, transform 100ms ease;
 }
+.dsh-music-rest-mute {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 30px;
+  margin: 0;
+  padding: 0 13px;
+  border: 1px solid var(--dsw-alias-border-l2, var(--dsw-alias-border-l1, rgba(128, 128, 128, 0.25)));
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary, #6b7280);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 28px;
+  cursor: pointer;
+  transition: background 150ms ease, transform 100ms ease;
+}
+.dsh-music-rest-mute:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, 0.12));
+  color: var(--dsw-alias-label-primary, #1f2329);
+}
+.dsh-music-rest-mute:active {
+  transform: scale(0.97);
+}
+.dsh-music-rest-mute:disabled {
+  opacity: 0.6;
+  cursor: default;
+  transform: none;
+}
+.dsh-music-rest-mute:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-primary, #4d6bfe);
+  outline-offset: 2px;
+}
 .dsh-music-rest-ack:hover:not(:disabled) {
   background: var(--dsw-alias-button-primary-hover, #3f5be0);
 }
@@ -340,7 +425,8 @@ window.__ModuleLoader__.load({
     animation: none;
   }
   .dsh-music-rest-bar-fill,
-  .dsh-music-rest-ack {
+  .dsh-music-rest-ack,
+  .dsh-music-rest-mute {
     transition: none;
   }
 }
@@ -456,7 +542,11 @@ window.__ModuleLoader__.load({
         return postAck(ACK_REST_DONE_URL);
       }
 
-      return { get: () => current, subscribe, refresh, acknowledge, acknowledgeRestDone };
+      function setReminders(enabled) {
+        return postAck(REMINDERS_URL + "?enabled=" + (enabled ? "true" : "false"));
+      }
+
+      return { get: () => current, subscribe, refresh, acknowledge, acknowledgeRestDone, setReminders };
     })();
 
     function useRest() {
@@ -555,6 +645,7 @@ window.__ModuleLoader__.load({
 
     function phaseOf(data) {
       if (!data || data.ok !== true) return "boot";
+      if (data.remindersEnabled === false) return "off";
       // 暂停满 1 分钟就开始休息倒计时（不一定到过 60 分钟的提醒），所以 resting 先判。
       if (data.resting === true) return "resting";
       if (data.breakDue === true) return "due";
@@ -595,11 +686,26 @@ window.__ModuleLoader__.load({
         (phase === "due" ? "|" + String((data && data.lastReminderAt) || "") : "");
       const [announcement, setAnnouncement] = React.useState("");
       const lastPhase = React.useRef(null);
+      const toggleBusyRef = React.useRef(false);
+      const [toggling, setToggling] = React.useState(false);
+
+      const toggleReminders = async (enabled) => {
+        if (toggleBusyRef.current) return;
+        toggleBusyRef.current = true;
+        setToggling(true);
+        try {
+          await store.setReminders(enabled);
+        } finally {
+          toggleBusyRef.current = false;
+          setToggling(false);
+        }
+      };
 
       // 无障碍播报只在「阶段」变化时更新（开听/暂停/到点/休息开始/检测失败），
       // 不会跟着每 2 秒一次的倒计时刷屏。
       React.useEffect(() => {
         if (lastPhase.current === phaseKey) return;
+        const previousKey = lastPhase.current;
         lastPhase.current = phaseKey;
         if (phase === "listening") {
           setAnnouncement(
@@ -628,6 +734,11 @@ window.__ModuleLoader__.load({
           setAnnouncement(t("a11y.offline"));
         } else if (phase === "external") {
           setAnnouncement(t("a11y.external"));
+        } else if (phase === "off") {
+          setAnnouncement(t("a11y.remindersOff"));
+        } else if (phase === "idle") {
+          // 从“已关闭”回到空闲（用户点了开启提醒）时播报一次“已开启”。
+          setAnnouncement(String(previousKey || "").indexOf("off|") === 0 ? t("a11y.remindersOn") : "");
         } else {
           setAnnouncement("");
         }
@@ -650,6 +761,33 @@ window.__ModuleLoader__.load({
             { className: "dsh-music-rest-dock", "data-tone": "error", title: String(snap.error || "") },
             h("span", { className: "dsh-music-rest-dock-dot", "aria-hidden": "true" }),
             h("span", { className: "dsh-music-rest-dock-text" }, t("dock.offline"))
+          )
+        );
+      }
+
+      if (data.remindersEnabled === false) {
+        return h(
+          React.Fragment,
+          null,
+          live,
+          h(
+            "div",
+            { className: "dsh-music-rest-dock", "data-tone": "off" },
+            h("span", { className: "dsh-music-rest-dock-dot", "aria-hidden": "true" }),
+            h("span", { className: "dsh-music-rest-dock-text" }, t("dock.remindersOff")),
+            h(
+              "button",
+              {
+                type: "button",
+                className: "dsh-music-rest-dock-action",
+                onClick: () => {
+                  void toggleReminders(true);
+                },
+                disabled: toggling,
+                title: t("dock.enableHint"),
+              },
+              t("dock.enable")
+            )
           )
         );
       }
@@ -702,7 +840,20 @@ window.__ModuleLoader__.load({
           "div",
           { className: "dsh-music-rest-dock", "data-tone": tone, title },
           h("span", { className: "dsh-music-rest-dock-dot", "aria-hidden": "true" }),
-          h("span", { className: "dsh-music-rest-dock-text" }, text)
+          h("span", { className: "dsh-music-rest-dock-text" }, text),
+          h(
+            "button",
+            {
+              type: "button",
+              className: "dsh-music-rest-dock-action",
+              onClick: () => {
+                void toggleReminders(false);
+              },
+              disabled: toggling,
+              title: t("dock.muteHint"),
+            },
+            t("dock.mute")
+          )
         )
       );
     }
@@ -720,23 +871,30 @@ window.__ModuleLoader__.load({
       const previousFocusRef = React.useRef(null);
       const busyRef = React.useRef(false);
       const ackHandlerRef = React.useRef(null);
-      const [pending, setPending] = React.useState(false);
-      const [failed, setFailed] = React.useState(false);
+      const [pendingAction, setPendingAction] = React.useState(null);
+      const [failedAction, setFailedAction] = React.useState(null);
+      const pending = pendingAction !== null;
 
-      const acknowledgeNow = async () => {
+      const runAction = async (kind, run) => {
         if (busyRef.current) return;
         busyRef.current = true;
-        setPending(true);
-        setFailed(false);
+        setPendingAction(kind);
+        setFailedAction(null);
         let ok = false;
         try {
-          ok = await (restDone ? store.acknowledgeRestDone() : store.acknowledge());
+          ok = await run();
         } catch (error) {
           ok = false;
         }
         busyRef.current = false;
-        setPending(false);
-        if (!ok) setFailed(true);
+        setPendingAction(null);
+        if (!ok) setFailedAction(kind);
+      };
+      const acknowledgeNow = () => {
+        return runAction("ack", () => (restDone ? store.acknowledgeRestDone() : store.acknowledge()));
+      };
+      const muteNow = () => {
+        return runAction("mute", () => store.setReminders(false));
       };
       ackHandlerRef.current = acknowledgeNow;
 
@@ -783,7 +941,7 @@ window.__ModuleLoader__.load({
 
       // 换了一条新提醒（继续听歌 10 分钟 / 休息完成）时，清掉上一轮的失败文案，不重新抢焦点。
       React.useEffect(() => {
-        setFailed(false);
+        setFailedAction(null);
       }, [noticeKey]);
 
       if (!visible) return null;
@@ -847,14 +1005,31 @@ window.__ModuleLoader__.load({
             )
           : null,
         h("p", { id: bodyId, className: "dsh-music-rest-body" }, body),
-        failed
-          ? h("p", { className: "dsh-music-rest-error", role: "alert" }, t("overlay.ackFailed"))
+        failedAction
+          ? h(
+              "p",
+              { className: "dsh-music-rest-error", role: "alert" },
+              t(failedAction === "mute" ? "overlay.muteFailed" : "overlay.ackFailed")
+            )
           : snap.error
             ? h("p", { className: "dsh-music-rest-error" }, t("overlay.offline"))
             : null,
         h(
           "div",
           { className: "dsh-music-rest-foot" },
+          h(
+            "button",
+            {
+              type: "button",
+              className: "dsh-music-rest-mute",
+              onClick: () => {
+                void muteNow();
+              },
+              disabled: pending,
+              "aria-busy": pendingAction === "mute" ? "true" : undefined,
+            },
+            pendingAction === "mute" ? t("overlay.muting") : t("overlay.mute")
+          ),
           h(
             "button",
             {
@@ -865,9 +1040,9 @@ window.__ModuleLoader__.load({
                 void acknowledgeNow();
               },
               disabled: pending,
-              "aria-busy": pending ? "true" : undefined,
+              "aria-busy": pendingAction === "ack" ? "true" : undefined,
             },
-            pending ? t("overlay.acking") : t("overlay.ack")
+            pendingAction === "ack" ? t("overlay.acking") : t("overlay.ack")
           )
         )
       );

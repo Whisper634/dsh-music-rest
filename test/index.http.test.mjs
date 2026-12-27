@@ -9,6 +9,7 @@ const T0 = 1_800_000_000_000
 const STATE_ROUTE = '/dsh-music-rest/state.json'
 const ACK_ROUTE = '/dsh-music-rest/ack'
 const ACK_REST_DONE_ROUTE = '/dsh-music-rest/ack-rest-done'
+const REMINDERS_ROUTE = '/dsh-music-rest/reminders'
 
 function flush(ms = 20) {
   return new Promise((resolve) => setTimeout(resolve, ms))
@@ -190,6 +191,107 @@ test('the headphone probe is skipped while NetEase is not playing', async () => 
     assert.equal(state.json.detection.mediaPlaying, false)
     assert.equal(state.json.detection.headphones, null)
     assert.equal(state.json.detection.output, null)
+  } finally {
+    cleanup()
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('HTTP reminders endpoint turns reminders off and back on, validates input and persists the choice', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-music-rest-http-'))
+  const stateFile = path.join(tmp, 'state.json')
+  let clock = T0
+  const notifications = []
+  const { ctx, routes, cleanup } = makeContext()
+  try {
+    apply(
+      ctx,
+      {},
+      {
+        now: () => clock,
+        detectNetease: async () => ({ ok: true, playing: true, elapsedSeconds: 3600, pid: 42 }),
+        detectHeadphones: async () => ({
+          ok: true,
+          headphones: true,
+          deviceName: 'Test Headphones',
+          transport: 'coreaudio_device_type_bluetooth',
+          source: '',
+          reason: 'bluetooth-headset',
+        }),
+        sendSystemNotification: async (input) => {
+          notifications.push(input)
+          return { ok: true, via: 'stub', attempts: [{ via: 'stub', ok: true, error: null }] }
+        },
+        stateFile,
+        pollMs: 30,
+      }
+    )
+    await flush(35)
+
+    const stateRoute = routes.get(STATE_ROUTE)
+    const remindersRoute = routes.get(REMINDERS_ROUTE)
+    assert.ok(stateRoute && remindersRoute)
+    const before = callRoute(stateRoute).json
+    assert.equal(before.remindersEnabled, true)
+    assert.equal(before.overlayVisible, true)
+    assert.equal(before.reminderCount, 1)
+    assert.equal(notifications.length, 1)
+
+    // Method, query and cross-site checks stay strict.
+    assert.equal(callRoute(remindersRoute).status, 405)
+    assert.equal(callRoute(remindersRoute, { method: 'POST' }).status, 400)
+    assert.equal(callRoute(remindersRoute, { method: 'POST', url: REMINDERS_ROUTE + '?enabled=maybe' }).status, 400)
+    assert.equal(
+      callRoute(remindersRoute, {
+        method: 'POST',
+        url: REMINDERS_ROUTE + '?enabled=false',
+        headers: { origin: 'https://evil.example' },
+      }).status,
+      403
+    )
+    assert.equal(callRoute(remindersRoute, { method: 'POST', url: REMINDERS_ROUTE + '?enabled=false', remoteAddress: '192.168.1.9' }).status, 403)
+
+    clock = T0 + 5_000
+    const off = callRoute(remindersRoute, { method: 'POST', url: REMINDERS_ROUTE + '?enabled=false' })
+    assert.equal(off.status, 200)
+    assert.equal(off.json.remindersEnabled, false)
+    assert.equal(off.json.listenedSeconds, 0)
+    assert.equal(off.json.breakDue, false)
+    assert.equal(off.json.overlayVisible, false)
+    assert.equal(off.json.restDoneVisible, false)
+    let saved = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
+    assert.equal(saved.remindersEnabled, false)
+    assert.equal(saved.listenedSeconds, 0)
+
+    // Going quiet for a long time must not fire a rest-complete reminder while off.
+    clock = T0 + 11 * 60 * 1000
+    await flush(80)
+    const far = callRoute(stateRoute).json
+    assert.equal(far.remindersEnabled, false)
+    assert.equal(far.listenedSeconds, 0)
+    assert.equal(far.reminderCount, 0)
+    assert.equal(far.restDoneVisible, false)
+    assert.equal(notifications.length, 1)
+    saved = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
+    assert.equal(saved.remindersEnabled, false)
+
+    // Turning it back on starts at zero: the old 3600s pmset elapsed must not be bootstrapped.
+    clock = T0 + 11 * 60 * 1000 + 50
+    const on = callRoute(remindersRoute, { method: 'POST', url: REMINDERS_ROUTE + '?enabled=true' })
+    assert.equal(on.status, 200)
+    assert.equal(on.json.remindersEnabled, true)
+    assert.equal(on.json.listenedSeconds, 0)
+    assert.equal(on.json.breakDue, false)
+    assert.equal(on.json.overlayVisible, false)
+    await flush(80)
+    const resumed = callRoute(stateRoute).json
+    assert.equal(resumed.remindersEnabled, true)
+    assert.equal(resumed.listenedSeconds, 0)
+    assert.equal(resumed.reminderCount, 0)
+    assert.equal(resumed.overlayVisible, false)
+    assert.equal(notifications.length, 1)
+    saved = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
+    assert.equal(saved.remindersEnabled, true)
   } finally {
     cleanup()
     fs.rmSync(tmp, { recursive: true, force: true })
